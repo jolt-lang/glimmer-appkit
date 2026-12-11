@@ -7,8 +7,8 @@ name: release
 # and only then is the release made. Its notes are CHANGELOG.md's section for
 # that version. A cascade tag usually has no section (it only moves a pin), so
 # then the release gets GitHub's generated notes, which list the merged pull
-# requests. A tag whose checks fail makes no release; fix forward and tag the
-# next version.
+# requests. A tag that already has a release (one made by hand) keeps it. A
+# tag whose checks fail makes no release; fix forward and tag the next version.
 #
 # README.md's "Releasing" section has the steps.
 
@@ -66,8 +66,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          if [ -s notes.md ]; then
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
-          else
-            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          # A release made by hand for this tag wins: leave it as it is.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::$TAG already has a release; leaving it"
+            exit 0
           fi
+          if [ -s notes.md ]; then
+            set -- --notes-file notes.md
+          else
+            set -- --generate-notes
+          fi
+          # If one was made by hand while this ran, the create fails but the
+          # release exists, so that's fine too.
+          gh release create "$TAG" --verify-tag --title "$TAG" "$@" ||
+            gh release view "$TAG" >/dev/null
